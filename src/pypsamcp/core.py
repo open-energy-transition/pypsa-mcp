@@ -6,6 +6,7 @@ Tool modules in pypsamcp.tools register themselves via @mcp.tool() on import.
 """
 
 import logging
+import math
 import os
 import sys
 
@@ -110,16 +111,28 @@ def generate_network_summary(network: pypsa.Network) -> dict:
     }
 
 
+def _json_float(value):
+    """Write a non-finite float as a string, since JSON has no NaN or infinity."""
+    if isinstance(value, float) and not math.isfinite(value):
+        if math.isnan(value):
+            return "NaN"
+        return "Infinity" if value > 0 else "-Infinity"
+    return value
+
+
 def convert_to_serializable(data):
     """Convert PyPSA data to JSON-serializable format."""
     if isinstance(data, pd.DataFrame):
-        return data.to_dict(orient="records")
+        return [
+            {k: _json_float(v) for k, v in row.items()}
+            for row in data.to_dict(orient="records")
+        ]
     elif isinstance(data, pd.Series):
-        return data.to_dict()
+        return {k: _json_float(v) for k, v in data.to_dict().items()}
     elif isinstance(data, np.ndarray):
         return data.tolist()
     elif isinstance(data, (np.integer, np.floating)):
-        return data.item()
+        return _json_float(data.item())
     else:
         return data
 
